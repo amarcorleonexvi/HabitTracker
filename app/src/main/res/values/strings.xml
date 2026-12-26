@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">HabitBox</string>
+    <string name="widget_quick_habit_name">Quick Habit Cards</string>
+    <string name="widget_completed_today_name">Completed Today</string>
+</resources>
