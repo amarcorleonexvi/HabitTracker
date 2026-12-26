@@ -89,7 +89,7 @@ private fun QuickHabitWidgetContent(habits: List<HabitWithLogs>) {
                         .cornerRadius(18.dp)
                         .padding(12.dp)
                         .clickable(actionStartActivity<MainActivity>()),
-                    verticalAlignment = Alignment.SpaceBetween
+                    verticalAlignment = Alignment.Top
                 ) {
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
@@ -119,6 +119,8 @@ private fun QuickHabitWidgetContent(habits: List<HabitWithLogs>) {
                             )
                         }
                     }
+
+                    Spacer(modifier = GlanceModifier.defaultWeight())
 
                     Column {
                         Text(
