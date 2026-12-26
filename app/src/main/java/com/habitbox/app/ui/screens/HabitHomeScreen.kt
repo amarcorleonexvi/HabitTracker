@@ -21,12 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,12 +46,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.habitbox.app.data.GamificationStore
+import com.habitbox.app.data.HabitNotesStore
 import com.habitbox.app.data.HabitWithLogs
 import com.habitbox.app.ui.HabitViewModel
 import com.habitbox.app.ui.components.DeleteConfirmDialog
@@ -64,6 +70,7 @@ import com.habitbox.app.ui.theme.PastelLavender
 import com.habitbox.app.ui.theme.PastelPink
 import com.habitbox.app.ui.theme.SlateText
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -83,9 +90,16 @@ fun HabitHomeScreen(
     viewModel: HabitViewModel,
     onOpenDetail: (Long) -> Unit
 ) {
+    val context = LocalContext.current
+    val gamification = remember { GamificationStore(context) }
+    val notesStore = remember { HabitNotesStore(context) }
+
     val allItems by viewModel.habits.collectAsState()
     val dailyHabits = remember(allItems) { allItems.filter { it.habit.unit != "weekly_task" } }
     val weeklyTasks = remember(allItems) { allItems.filter { it.habit.unit == "weekly_task" } }
+
+    var xpVersion by remember { mutableIntStateOf(0) }
+    var rewardToast by remember { mutableStateOf<String?>(null) }
 
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     val totalWeeks = if (currentMonth.lengthOfMonth() > 28) 5 else 4
@@ -106,6 +120,9 @@ fun HabitHomeScreen(
         if (dayNum <= currentMonth.lengthOfMonth()) currentMonth.atDay(dayNum) else null
     }
 
+    val today = LocalDate.now()
+    val remainingToday = dailyHabits.count { !it.isCompletedToday(today) }
+
     Scaffold(
         containerColor = LightBackground
     ) { innerPadding ->
@@ -117,6 +134,101 @@ fun HabitHomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
         ) {
+            // 1. Supportive Companion & Healthy Motivation Bar (XP, Level, Streak Freeze, Natural Stop)
+            item {
+                val level = remember(xpVersion) { gamification.getLevel() }
+                val totalXp = remember(xpVersion) { gamification.getTotalXp() }
+                val levelProg = remember(xpVersion) { gamification.getLevelProgress() }
+                val freezeCount = remember(xpVersion) { gamification.getFreezeCount() }
+                val frozenToday = remember(xpVersion) { gamification.isFrozenToday(today) }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(LightSurface)
+                        .border(1.dp, LightBorder, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    dailyHabits.isNotEmpty() && remainingToday == 0 ->
+                                        "Target hari ini selesai! Istirahatlah dengan tenang."
+                                    frozenToday ->
+                                        "Mode Istirahat aktif hari ini. Streak Anda aman."
+                                    else ->
+                                        "Tinggal $remainingToday kebiasaan lagi hari ini."
+                                },
+                                color = SlateText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Level $level • $totalXp XP",
+                                color = MutedText,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        // Streak Freeze Button (Healthy Loss Aversion)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (frozenToday) PastelBlue else Color(0xFFF0F4FA))
+                                .clickable(enabled = !frozenToday && freezeCount > 0) {
+                                    if (gamification.useFreezeToday(today)) {
+                                        rewardToast = "Streak Freeze aktif hari ini!"
+                                        xpVersion++
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.AcUnit,
+                                contentDescription = "Freeze",
+                                tint = if (frozenToday) Color.White else PastelBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (frozenToday) "Aktif" else "Freeze ($freezeCount)",
+                                color = if (frozenToday) Color.White else SlateText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { levelProg },
+                        color = PastelLavender,
+                        trackColor = Color(0xFFE9ECF5),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+
+                    rewardToast?.let { msg ->
+                        Text(
+                            text = msg,
+                            color = PastelGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // 2. Header Summary & Daily Progress Chart
             item {
                 HeaderSummaryCard(
                     currentMonth = currentMonth,
@@ -126,6 +238,7 @@ fun HabitHomeScreen(
                 )
             }
 
+            // 3. Daily Habits Table Card (Calendar-accurate + Streak + Today's Note Hint)
             item {
                 Column(
                     modifier = Modifier
@@ -172,7 +285,6 @@ fun HabitHomeScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Week 1 .. Week 4/5 Tabs (matches actual days in month: 28/29/30/31)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -234,38 +346,50 @@ fun HabitHomeScreen(
                         )
                     } else {
                         dailyHabits.forEach { item ->
+                            val todayNote = notesStore.getWeekdayNote(item.habit.id, today.dayOfWeek)
+                            val streak = item.currentStreak(today)
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { onOpenDetail(item.habit.id) },
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clickable { onOpenDetail(item.habit.id) }
                                 ) {
-                                    Text(
-                                        text = item.habit.title,
-                                        color = SlateText,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = { itemToEdit = item },
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MutedText, modifier = Modifier.size(13.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = item.habit.title,
+                                            color = SlateText,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (streak > 0) {
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = PastelAmber, modifier = Modifier.size(12.dp))
+                                            Text("$streak", color = PastelAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        IconButton(onClick = { itemToEdit = item }, modifier = Modifier.size(20.dp)) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MutedText, modifier = Modifier.size(12.dp))
+                                        }
+                                        IconButton(onClick = { itemToDelete = item }, modifier = Modifier.size(20.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFE55353), modifier = Modifier.size(12.dp))
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = { itemToDelete = item },
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFE55353), modifier = Modifier.size(13.dp))
+                                    if (todayNote.isNotBlank()) {
+                                        Text(
+                                            text = todayNote,
+                                            color = PastelBlue,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
 
@@ -287,7 +411,15 @@ fun HabitHomeScreen(
                                                     color = if (done) activeWeekColor else LightBorder,
                                                     shape = RoundedCornerShape(5.dp)
                                                 )
-                                                .clickable { viewModel.toggleBooleanHabit(item, date) },
+                                                .clickable {
+                                                    val wasDone = done
+                                                    viewModel.toggleBooleanHabit(item, date)
+                                                    if (!wasDone) {
+                                                        val reward = gamification.awardCheckIn()
+                                                        rewardToast = reward.message
+                                                        xpVersion++
+                                                    }
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (done) {
@@ -307,6 +439,7 @@ fun HabitHomeScreen(
                 }
             }
 
+            // 4. Weekly Progress Rings
             item {
                 WeeklyProgressRingsCard(
                     currentMonth = currentMonth,
@@ -316,6 +449,7 @@ fun HabitHomeScreen(
                 )
             }
 
+            // 5. Simple Weekly Tasks Section
             item {
                 Column(
                     modifier = Modifier
@@ -379,7 +513,15 @@ fun HabitHomeScreen(
                                     .padding(vertical = 4.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFFF9FAFD))
-                                    .clickable { viewModel.toggleBooleanHabit(task) }
+                                    .clickable {
+                                        val wasDone = isDone
+                                        viewModel.toggleBooleanHabit(task)
+                                        if (!wasDone) {
+                                            val reward = gamification.awardCheckIn()
+                                            rewardToast = reward.message
+                                            xpVersion++
+                                        }
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

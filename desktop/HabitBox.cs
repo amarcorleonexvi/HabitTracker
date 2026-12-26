@@ -88,6 +88,24 @@ namespace SimpleHabitTracker
         }
     }
 
+    public class ProfileState
+    {
+        public int TotalXp { get; set; }
+        public int FreezeCount { get; set; }
+        public string FrozenDate { get; set; }
+
+        public ProfileState()
+        {
+            TotalXp = 0;
+            FreezeCount = 2;
+            FrozenDate = "";
+        }
+
+        public int Level() { return (TotalXp / 100) + 1; }
+        public float LevelProgress() { return (TotalXp % 100) / 100f; }
+        public bool IsFrozenToday() { return FrozenDate == DateTime.Today.ToString("yyyy-MM-dd"); }
+    }
+
     public static class TrackerStore
     {
         private static readonly string DataDir = Path.Combine(
@@ -95,7 +113,44 @@ namespace SimpleHabitTracker
             "SimpleHabitTracker"
         );
         private static readonly string DataFile = Path.Combine(DataDir, "tracker_v2.json");
+        private static readonly string ProfileFile = Path.Combine(DataDir, "profile.json");
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+        private static readonly Random Rng = new Random();
+
+        public static ProfileState LoadProfile()
+        {
+            try
+            {
+                if (File.Exists(ProfileFile))
+                {
+                    var p = Json.Deserialize<ProfileState>(File.ReadAllText(ProfileFile));
+                    if (p != null) return p;
+                }
+            }
+            catch { }
+            return new ProfileState();
+        }
+
+        public static void SaveProfile(ProfileState p)
+        {
+            try
+            {
+                if (!Directory.Exists(DataDir)) Directory.CreateDirectory(DataDir);
+                File.WriteAllText(ProfileFile, Json.Serialize(p));
+            }
+            catch { }
+        }
+
+        public static string AwardCheckIn(ProfileState p)
+        {
+            int roll = Rng.Next(100);
+            int bonus = roll < 15 ? 15 : (roll < 35 ? 5 : 0);
+            p.TotalXp += 10 + bonus;
+            SaveProfile(p);
+            if (bonus >= 15) return "Bonus Kejutan +15 XP! Konsistensimu luar biasa.";
+            if (bonus > 0) return string.Format("Bonus +{0} XP! Teruskan langkah kecilmu.", bonus);
+            return "+10 XP! Satu langkah lebih dekat ke targetmu.";
+        }
 
         public static List<HabitEntry> Load()
         {
@@ -215,6 +270,8 @@ namespace SimpleHabitTracker
     public class MainForm : Form
     {
         private List<HabitEntry> _items;
+        private ProfileState _profile;
+        private string _rewardMsg = "";
         private DateTime _currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         private int _scrollY = 0;
         private int _maxScroll = 0;
@@ -251,6 +308,7 @@ namespace SimpleHabitTracker
             StartPosition = FormStartPosition.CenterScreen;
 
             _items = TrackerStore.Load();
+            _profile = TrackerStore.LoadProfile();
 
             MouseWheel += delegate(object s, MouseEventArgs e)
             {
@@ -316,6 +374,10 @@ namespace SimpleHabitTracker
 
             var daily = _items.Where(x => !x.IsWeeklyTask).ToList();
             var tasks = _items.Where(x => x.IsWeeklyTask).ToList();
+
+            var motRect = new RectangleF(pad, y, w - pad * 2, 66);
+            PaintMotivationBar(g, daily, motRect);
+            y += 78;
 
             var hdrRect = new RectangleF(pad, y, w - pad * 2, 108);
             PaintHeaderCard(g, daily, hdrRect);
@@ -538,7 +600,14 @@ namespace SimpleHabitTracker
                         _hits.Add(new HitArea
                         {
                             Rect = cRect,
-                            OnClick = delegate { capItem.Toggle(capDate); TrackerStore.Save(_items); Invalidate(); }
+                            OnClick = delegate
+                            {
+                                bool wasDone = capItem.IsChecked(capDate);
+                                capItem.Toggle(capDate);
+                                TrackerStore.Save(_items);
+                                if (!wasDone) _rewardMsg = TrackerStore.AwardCheckIn(_profile);
+                                Invalidate();
+                            }
                         });
                     }
 
@@ -683,6 +752,73 @@ namespace SimpleHabitTracker
                     ty += 34;
                 }
             }
+        }
+
+        private void PaintMotivationBar(Graphics g, List<HabitEntry> daily, RectangleF rect)
+        {
+            using (var bg = new SolidBrush(CardBg))
+            using (var pen = new Pen(BorderColor, 1f))
+            {
+                DrawUtil.FillRound(g, bg, rect, 14f);
+                DrawUtil.DrawRound(g, pen, rect, 14f);
+            }
+
+            int remaining = daily.Count(h => !h.IsChecked(DateTime.Today));
+            string status = (daily.Count > 0 && remaining == 0)
+                ? "Target hari ini selesai! Istirahatlah dengan tenang."
+                : (_profile.IsFrozenToday()
+                    ? "Mode Istirahat aktif hari ini. Streak Anda aman."
+                    : string.Format("Tinggal {0} kebiasaan lagi hari ini.", remaining));
+
+            using (var sf = new Font("Segoe UI", 10f, FontStyle.Bold))
+            using (var lf = new Font("Segoe UI", 8.5f))
+            using (var tb = new SolidBrush(TextDark))
+            using (var mb = new SolidBrush(TextMuted))
+            using (var gb = new SolidBrush(WeekColors[1]))
+            {
+                g.DrawString(status, sf, tb, rect.X + 16, rect.Y + 10);
+                string sub = string.Format("Level {0}  •  {1} XP", _profile.Level(), _profile.TotalXp);
+                if (!string.IsNullOrEmpty(_rewardMsg)) sub = sub + "   |   " + _rewardMsg;
+                g.DrawString(sub, lf, string.IsNullOrEmpty(_rewardMsg) ? mb : gb, rect.X + 16, rect.Y + 31);
+            }
+
+            // Level progress bar
+            var barTrack = new RectangleF(rect.X + 16, rect.Bottom - 12, rect.Width - 160, 5);
+            using (var tb = new SolidBrush(Color.FromArgb(233, 236, 245)))
+            using (var fb = new SolidBrush(Lavender))
+            {
+                DrawUtil.FillRound(g, tb, barTrack, 2.5f);
+                float prog = _profile.LevelProgress();
+                if (prog > 0f) DrawUtil.FillRound(g, fb, new RectangleF(barTrack.X, barTrack.Y, Math.Max(6f, barTrack.Width * prog), 5), 2.5f);
+            }
+
+            // Freeze button
+            bool frozen = _profile.IsFrozenToday();
+            var frRect = new RectangleF(rect.Right - 130, rect.Y + 14, 114, 32);
+            using (var fb = new SolidBrush(frozen ? WeekColors[0] : Color.FromArgb(240, 244, 250)))
+            using (var ff = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+            using (var ftb = new SolidBrush(frozen ? Color.White : TextDark))
+            {
+                DrawUtil.FillRound(g, fb, frRect, 10f);
+                var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                string txt = frozen ? "❄ Freeze Aktif" : string.Format("❄ Freeze ({0})", _profile.FreezeCount);
+                g.DrawString(txt, ff, ftb, frRect, sfC);
+            }
+            _hits.Add(new HitArea
+            {
+                Rect = frRect,
+                OnClick = delegate
+                {
+                    if (!_profile.IsFrozenToday() && _profile.FreezeCount > 0)
+                    {
+                        _profile.FreezeCount--;
+                        _profile.FrozenDate = DateTime.Today.ToString("yyyy-MM-dd");
+                        _rewardMsg = "Streak Freeze aktif hari ini!";
+                        TrackerStore.SaveProfile(_profile);
+                        Invalidate();
+                    }
+                }
+            });
         }
 
         private void PaintDonut(Graphics g, RectangleF rect, int pct, Color ringColor)
