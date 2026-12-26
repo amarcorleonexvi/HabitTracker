@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HabitBox — Healthy Attention Habit Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F3F6FB;
+      --surface: #FFFFFF;
+      --surface-subtle: #F8FAFD;
+      --border-soft: rgba(203, 213, 232, 0.72);
+      --text-primary: #1A2033;
+      --text-secondary: #4D5670;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(107, 98, 199, 0.07), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(62, 142, 186, 0.08), transparent 38%),
+        var(--bg-canvas);
+      color: var(--text-primary);
+      margin: 0;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .elevated-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-soft);
+      box-shadow:
+        0 1px 2px rgba(26, 32, 51, 0.03),
+        0 10px 28px -8px rgba(31, 36, 51, 0.07);
+      transition: box-shadow 260ms var(--ease-out-expo), transform 260ms var(--ease-out-expo);
+    }
+
+    /* Check-in Spring Pop */
+    @keyframes checkPop {
+      0% { transform: scale(0.76); }
+      55% { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+    .animate-check-pop {
+      animation: checkPop 340ms var(--spring) forwards;
+    }
+
+    /* Soft cell ripple */
+    @keyframes cellRipple {
+      0% { box-shadow: 0 0 0 0 rgba(62, 142, 186, 0.45); }
+      100% { box-shadow: 0 0 0 8px rgba(62, 142, 186, 0); }
+    }
+    .animate-ripple {
+      animation: cellRipple 460ms var(--ease-out-expo) forwards;
+    }
+
+    /* Floating XP Toast */
+    @keyframes toastRise {
+      0% { opacity: 0; transform: translateY(14px) scale(0.94); }
+      18% { opacity: 1; transform: translateY(0) scale(1); }
+      82% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-8px) scale(0.97); }
+    }
+    .xp-toast {
+      animation: toastRise 2600ms var(--ease-out-expo) forwards;
+    }
+
+    /* Page / View Transition */
+    @keyframes pageEnter {
+      0% { opacity: 0; transform: translateY(10px) scale(0.992); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .page-enter {
+      animation: pageEnter 320ms var(--ease-out-expo) forwards;
+    }
+
+    /* Subtle content swap for Sen-Min & Date changes */
+    @keyframes softFadeSlide {
+      0% { opacity: 0; transform: translateY(5px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .soft-swap {
+      animation: softFadeSlide 220ms var(--ease-out-expo) forwards;
+    }
+
+    /* Animated strikethrough */
+    .strike-text {
+      position: relative;
+      display: inline-block;
+      transition: color 240ms ease;
+    }
+    .strike-text::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 52%;
+      height: 1.7px;
+      width: 0%;
+      background: #7B849E;
+      transition: width 280ms var(--ease-out-expo);
+    }
+    .strike-text.is-done {
+      color: #6B748F;
+    }
+    .strike-text.is-done::after {
+      width: 100%;
+    }
+
+    /* Custom subtle scrollbar for wide matrix on smaller screens */
+    .matrix-scroll::-webkit-scrollbar { height: 6px; }
+    .matrix-scroll::-webkit-scrollbar-track { background: #EEF2F8; border-radius: 99px; }
+    .matrix-scroll::-webkit-scrollbar-thumb { background: #CBD4E6; border-radius: 99px; }
+  </style>
+</head>
+<body class="py-6 px-4 sm:px-6 lg:px-8">
+
+  <!-- Floating XP Feedback Toast -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Main Container -->
+  <main id="app-root" class="max-w-[1200px] mx-auto"></main>
+
+  <!-- Simple CRUD Modal -->
+  <div id="crud-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/35 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-6 page-enter">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-title" class="text-lg font-bold text-slate-900">Tambah Kebiasaan</h3>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">✕</button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Nama</label>
+          <input id="modal-input" type="text" placeholder="cth: Minum 2.5 liter air"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 text-sm text-slate-900" />
+        </div>
+        <label class="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+          <input id="modal-weekly" type="checkbox" class="w-4 h-4 rounded accent-emerald-600" />
+          <span>Masukkan ke Tugas Mingguan (bukan matriks harian)</span>
+        </label>
+      </div>
+      <div class="mt-6 flex justify-end gap-2.5">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Batal</button>
+        <button onclick="saveModalItem()" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 active:scale-[0.98] transition shadow-sm">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- PALETTE & CONSTANTS ---
+    const WEEK_THEMES = [
+      { label: 'WEEK 1', short: 'W1', color: '#3E8EBA', soft: '#EAF4FA', border: '#B9DDF0' },
+      { label: 'WEEK 2', short: 'W2', color: '#3D9A6B', soft: '#E9F6EF', border: '#B6E2CA' },
+      { label: 'WEEK 3', short: 'W3', color: '#C96579', soft: '#FCEEF1', border: '#F0C2CC' },
+      { label: 'WEEK 4', short: 'W4', color: '#C98622', soft: '#FDF4E6', border: '#F3D7A8' },
+      { label: 'WEEK 5', short: 'W5', color: '#6B62C7', soft: '#F0EFFB', border: '#CECAF2' }
+    ];
+    const DAYS_SHORT_ID = ['M', 'S', 'S', 'R', 'K', 'J', 'S']; // Sun=0..Sat=6
+    const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun
+    const DOW_LABELS = { 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab', 0: 'Min' };
+    const DOW_FULL = { 1: 'Senin', 2: 'Selasa', 3: 'Rabu', 4: 'Kamis', 5: 'Jumat', 6: 'Sabtu', 0: 'Minggu' };
+    const MONTHS_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+    // --- STATE ---
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    let state = {
+      year: today.getFullYear(),
+      month: today.getMonth(), // 0..11
+      totalXp: 140,
+      freezeCount: 2,
+      frozenDate: null, // 'YYYY-MM-DD'
+      activeView: 'home', // 'home' | 'detail'
+      detailId: null,
+      selectedDow: today.getDay(),
+      selectedDateStr: fmtDate(today),
+      hoveredDayIdx: null,
+      hoveredWeekIdx: null,
+      lastCheckedCell: null, // "id:dateStr"
+      modalEditId: null,
+      habits: [
+        {
+          id: 1,
+          title: 'Minum 2.5 liter air',
+          isWeeklyTask: false,
+          permanentNote: 'Siapkan botol 1 liter di meja kerja setiap pagi.',
+          weekdayNotes: {},
+          dateNotes: {},
+          checks: seedMonthChecks(today, 0.78)
+        },
+        {
+          id: 2,
+          title: 'Olahraga',
+          isWeeklyTask: false,
+          permanentNote: 'Pemanasan 5 menit sebelum mulai & minum air cukup.',
+          weekdayNotes: {
+            1: 'Upper body: Bench press, Pull up, Shoulder press',
+            2: 'Lower body: Squat, Lunges, Calf raise',
+            3: 'Cardio ringan & stretching',
+            4: 'Upper body: Dumbbell row, Push up, Bicep curl',
+            5: 'Full body / Core'
+          },
+          dateNotes: { [fmtDate(today)]: 'Tambah beban 2.5kg jika kondisi fit.' },
+          checks: seedMonthChecks(today, 0.68)
+        },
+        {
+          id: 3,
+          title: 'Tidur 8 jam',
+          isWeeklyTask: false,
+          permanentNote: 'Matikan layar 30 menit sebelum tidur.',
+          weekdayNotes: {},
+          dateNotes: {},
+          checks: seedMonthChecks(today, 0.62)
+        },
+        {
+          id: 4,
+          title: 'Baca 20 halaman',
+          isWeeklyTask: false,
+          permanentNote: '',
+          weekdayNotes: { 0: 'Review catatan buku minggu ini' },
+          dateNotes: {},
+          checks: seedMonthChecks(today, 0.58)
+        },
+        { id: 101, title: 'Rencanakan menu makan', isWeeklyTask: true, permanentNote: '', weekdayNotes: {}, dateNotes: {}, taskDone: true },
+        { id: 102, title: 'Jadwalkan olahraga', isWeeklyTask: true, permanentNote: '', weekdayNotes: {}, dateNotes: {}, taskDone: true },
+        { id: 103, title: 'Rapikan meja kerja', isWeeklyTask: true, permanentNote: '', weekdayNotes: {}, dateNotes: {}, taskDone: false },
+        { id: 104, title: 'Jurnal syukur', isWeeklyTask: true, permanentNote: '', weekdayNotes: {}, dateNotes: {}, taskDone: false },
+        { id: 105, title: 'Bersihkan kamar', isWeeklyTask: true, permanentNote: '', weekdayNotes: {}, dateNotes: {}, taskDone: false }
+      ]
+    };
+
+    function fmtDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function daysInMonth(year, month) {
+      return new Date(year, month + 1, 0).getDate();
+    }
+
+    function seedMonthChecks(refDate, prob) {
+      const map = {};
+      const dim = daysInMonth(refDate.getFullYear(), refDate.getMonth());
+      const limit = Math.min(refDate.getDate() - 1, dim);
+      for (let d = 1; d <= limit; d++) {
+        if (Math.random() < prob) {
+          map[fmtDate(new Date(refDate.getFullYear(), refDate.getMonth(), d))] = true;
+        }
+      }
+      return map;
+    }
+
+    function calcStreak(habit) {
+      let cursor = new Date(today);
+      if (!habit.checks[fmtDate(cursor)]) {
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      let streak = 0;
+      while (habit.checks[fmtDate(cursor)]) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      return streak;
+    }
+
+    function showXpToast(msg, isBonus = false) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `xp-toast px-4 py-3 rounded-2xl shadow-lg border text-sm font-bold flex items-center gap-2.5 ${
+        isBonus
+          ? 'bg-amber-50 border-amber-200 text-amber-900'
+          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+      }`;
+      el.innerHTML = `<span class="text-base">${isBonus ? '✨' : '🌱'}</span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2650);
+    }
+
+    function awardXp() {
+      const roll = Math.random() * 100;
+      const bonus = roll < 15 ? 15 : (roll < 35 ? 5 : 0);
+      state.totalXp += 10 + bonus;
+      if (bonus >= 15) showXpToast('Bonus Kejutan +15 XP! Konsistensimu luar biasa.', true);
+      else if (bonus > 0) showXpToast(`+10 XP (+${bonus} XP Bonus)! Langkah kecil yang bermakna.`, true);
+      else showXpToast('+10 XP! Satu langkah lebih dekat ke targetmu.', false);
+    }
+
+    // --- ACTIONS ---
+    function toggleCheck(habitId, dateStr) {
+      const h = state.habits.find(x => x.id === habitId);
+      if (!h) return;
+      const wasDone = !!h.checks[dateStr];
+      if (wasDone) {
+        delete h.checks[dateStr];
+        state.lastCheckedCell = null;
+      } else {
+        h.checks[dateStr] = true;
+        state.lastCheckedCell = `${habitId}:${dateStr}`;
+        awardXp();
+      }
+      render();
+    }
+
+    function toggleTask(taskId) {
+      const t = state.habits.find(x => x.id === taskId);
+      if (!t) return;
+      t.taskDone = !t.taskDone;
+      if (t.taskDone) awardXp();
+      render();
+    }
+
+    function activateFreeze() {
+      const tStr = fmtDate(today);
+      if (state.freezeCount <= 0 || state.frozenDate === tStr) return;
+      state.freezeCount--;
+      state.frozenDate = tStr;
+      showXpToast('Mode Istirahat aktif hari ini. Streak Anda aman.', false);
+      render();
+    }
+
+    function changeMonth(delta) {
+      let m = state.month + delta;
+      let y = state.year;
+      if (m < 0) { m = 11; y--; }
+      if (m > 11) { m = 0; y++; }
+      state.month = m;
+      state.year = y;
+      render();
+    }
+
+    function openDetail(id) {
+      state.activeView = 'detail';
+      state.detailId = id;
+      state.selectedDow = today.getDay();
+      state.selectedDateStr = fmtDate(today);
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function backHome() {
+      state.activeView = 'home';
+      state.detailId = null;
+      render();
+    }
+
+    function deleteItem(id) {
+      const item = state.habits.find(x => x.id === id);
+      if (!item) return;
+      if (confirm(`Hapus "${item.title}" dari daftar?`)) {
+        state.habits = state.habits.filter(x => x.id !== id);
+        if (state.detailId === id) backHome();
+        else render();
+      }
+    }
+
+    function openModal(editId = null, defaultWeekly = false) {
+      state.modalEditId = editId;
+      const modal = document.getElementById('crud-modal');
+      const titleEl = document.getElementById('modal-title');
+      const inputEl = document.getElementById('modal-input');
+      const wkEl = document.getElementById('modal-weekly');
+
+      if (editId) {
+        const item = state.habits.find(x => x.id === editId);
+        titleEl.textContent = 'Edit Item';
+        inputEl.value = item ? item.title : '';
+        wkEl.checked = item ? item.isWeeklyTask : false;
+      } else {
+        titleEl.textContent = defaultWeekly ? 'Tambah Tugas Mingguan' : 'Tambah Kebiasaan Harian';
+        inputEl.value = '';
+        wkEl.checked = defaultWeekly;
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => inputEl.focus(), 60);
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('crud-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveModalItem() {
+      const val = document.getElementById('modal-input').value.trim();
+      const isWeekly = document.getElementById('modal-weekly').checked;
+      if (!val) return;
+
+      if (state.modalEditId) {
+        const item = state.habits.find(x => x.id === state.modalEditId);
+        if (item) {
+          item.title = val;
+          item.isWeeklyTask = isWeekly;
+        }
+      } else {
+        const nextId = state.habits.length ? Math.max(...state.habits.map(x => x.id)) + 1 : 1;
+        state.habits.push({
+          id: nextId,
+          title: val,
+          isWeeklyTask: isWeekly,
+          permanentNote: '',
+          weekdayNotes: {},
+          dateNotes: {},
+          checks: {},
+          taskDone: false
+        });
+      }
+      closeModal();
+      render();
+    }
+
+    // --- DETAIL PAGE ACTIONS ---
+    function selectDetailDow(dow) {
+      persistVisibleDetailInputs();
+      state.selectedDow = dow;
+      renderDetailNotesSection();
+    }
+
+    function shiftDetailDate(delta) {
+      persistVisibleDetailInputs();
+      const parts = state.selectedDateStr.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      dt.setDate(dt.getDate() + delta);
+      state.selectedDateStr = fmtDate(dt);
+      renderDetailNotesSection();
+    }
+
+    function persistVisibleDetailInputs() {
+      const h = state.habits.find(x => x.id === state.detailId);
+      if (!h) return;
+      const permEl = document.getElementById('note-perm');
+      const wkEl = document.getElementById('note-wk');
+      const dtEl = document.getElementById('note-dt');
+      if (permEl) h.permanentNote = permEl.value.trim();
+      if (wkEl) {
+        if (wkEl.value.trim()) h.weekdayNotes[state.selectedDow] = wkEl.value.trim();
+        else delete h.weekdayNotes[state.selectedDow];
+      }
+      if (dtEl) {
+        if (dtEl.value.trim()) h.dateNotes[state.selectedDateStr] = dtEl.value.trim();
+        else delete h.dateNotes[state.selectedDateStr];
+      }
+    }
+
+    function clearPermanentNote() {
+      const h = state.habits.find(x => x.id === state.detailId);
+      if (!h) return;
+      h.permanentNote = '';
+      const permEl = document.getElementById('note-perm');
+      if (permEl) permEl.value = '';
+      showXpToast('Catatan permanen dihapus.', false);
+    }
+
+    function saveAllDetailNotes() {
+      persistVisibleDetailInputs();
+      const badge = document.getElementById('detail-saved-badge');
+      if (badge) {
+        badge.classList.remove('hidden');
+        badge.classList.add('soft-swap');
+      }
+      showXpToast('Semua catatan berhasil disimpan!', false);
+    }
+
+    // --- RENDERERS ---
+    function render() {
+      const root = document.getElementById('app-root');
+      if (state.activeView === 'detail' && state.detailId) {
+        root.innerHTML = renderDetailView();
+        return;
+      }
+      root.innerHTML = renderHomeView();
+    }
+
+    function renderHomeView() {
+      const daily = state.habits.filter(x => !x.isWeeklyTask);
+      const tasks = state.habits.filter(x => x.isWeeklyTask);
+      const dim = daysInMonth(state.year, state.month);
+      const totalWeeks = dim > 28 ? 5 : 4;
+      const todayStr = fmtDate(today);
+
+      const remainingToday = daily.filter(h => !h.checks[todayStr]).length;
+      const allDoneToday = daily.length > 0 && remainingToday === 0;
+      const frozenToday = state.frozenDate === todayStr;
+
+      const level = Math.floor(state.totalXp / 100) + 1;
+      const levelPct = state.totalXp % 100;
+
+      // Daily ratios & overall
+      let totalDoneMonth = 0;
+      const dailyRatios = [];
+      for (let d = 1; d <= dim; d++) {
+        const dStr = fmtDate(new Date(state.year, state.month, d));
+        const c = daily.filter(h => h.checks[dStr]).length;
+        totalDoneMonth += c;
+        dailyRatios.push({ day: d, count: c, ratio: daily.length ? c / daily.length : 0 });
+      }
+      const overallPct = daily.length ? Math.round((totalDoneMonth / (daily.length * dim)) * 100) : 0;
+
+      // SVG Daily Progress Sparkline
+      const svgW = 540, svgH = 74;
+      const pts = dailyRatios.map((r, i) => {
+        const x = dim > 1 ? (i / (dim - 1)) * svgW : 0;
+        const y = svgH - 8 - r.ratio * (svgH - 18);
+        return { x, y, ...r };
+      });
+      const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaD = pts.length ? `${lineD} L ${svgW} ${svgH} L 0 ${svgH} Z` : '';
+
+      // Weekly stats
+      const weekStats = [];
+      for (let wk = 0; wk < totalWeeks; wk++) {
+        let done = 0, possible = 0;
+        for (let d = 0; d < 7; d++) {
+          const dayNum = wk * 7 + d + 1;
+          if (dayNum <= dim) {
+            const dStr = fmtDate(new Date(state.year, state.month, dayNum));
+            done += daily.filter(h => h.checks[dStr]).length;
+            possible += daily.length;
+          }
+        }
+        weekStats.push({
+          wk,
+          pct: possible ? Math.round((done / possible) * 100) : 0,
+          done,
+          possible,
+          theme: WEEK_THEMES[wk]
+        });
+      }
+
+      const doneTasksCount = tasks.filter(t => t.taskDone).length;
+
+      return `
+        <div class="space-y-5 page-enter">
+          <!-- 1. Bar Status & Motivasi Sehat -->
+          <section class="elevated-card rounded-2xl p-4 sm:p-5 transition-colors duration-300 ${
+            allDoneToday ? '!bg-emerald-50/90 !border-emerald-200' : ''
+          }">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  allDoneToday ? 'bg-emerald-600 text-white' : (frozenToday ? 'bg-sky-600 text-white' : 'bg-indigo-50 text-indigo-600')
+                }">
+                  ${allDoneToday ? '✓' : (frozenToday ? '❄' : '🌿')}
+                </div>
+                <div>
+                  <h2 class="text-sm sm:text-base font-bold text-slate-900">
+                    ${allDoneToday
+                      ? 'Target hari ini selesai! Istirahatlah dengan tenang.'
+                      : (frozenToday
+                          ? 'Mode Istirahat aktif hari ini. Streak Anda aman.'
+                          : `Tinggal <span class="tabular text-sky-700">${remainingToday}</span> kebiasaan lagi hari ini.`)}
+                  </h2>
+                  <p class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5 tabular">
+                    Level ${level} • ${state.totalXp} XP
+                    <span class="text-slate-400 mx-1.5">|</span>
+                    <span class="text-slate-500">+10 XP per check-in &amp; peluang bonus kejutan</span>
+                  </p>
+                </div>
+              </div>
+
+              <button onclick="activateFreeze()" ${frozenToday || state.freezeCount <= 0 ? 'disabled' : ''}
+                class="self-start sm:self-center inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-200 tabular ${
+                  frozenToday
+                    ? 'bg-sky-600 text-white shadow-sm cursor-default'
+                    : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80 active:scale-95'
+                }">
+                <span>❄</span>
+                <span>${frozenToday ? 'Freeze Aktif' : `Streak Freeze (${state.freezeCount})`}</span>
+              </button>
+            </div>
+
+            <div class="mt-3.5 w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-500 transition-all duration-500 ease-out" style="width: ${levelPct}%"></div>
+            </div>
+          </section>
+
+          <!-- 2. Header & Ringkasan Progres -->
+          <section class="elevated-card rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div class="shrink-0">
+                <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 text-[11px] font-bold tracking-wider text-slate-600 uppercase mb-2">
+                  Healthy Attention Design
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">HABITBOX</h1>
+                <div class="mt-2 inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl p-1">
+                  <button onclick="changeMonth(-1)" class="w-7 h-7 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 font-bold transition">&lt;</button>
+                  <span class="px-2.5 text-sm font-bold text-slate-700 tabular">${MONTHS_ID[state.month]} ${state.year} (${dim} hari)</span>
+                  <button onclick="changeMonth(1)" class="w-7 h-7 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 font-bold transition">&gt;</button>
+                </div>
+              </div>
+
+              <!-- Interactive Daily Progress Chart -->
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Daily Progress</span>
+                  <span id="spark-tooltip" class="text-xs font-semibold text-indigo-600 tabular min-h-[16px]">Arahkan kursor ke titik grafik</span>
+                </div>
+                <div class="relative bg-slate-50/70 border border-slate-200/60 rounded-xl p-2.5">
+                  <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-[74px] overflow-visible">
+                    <defs>
+                      <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#6B62C7" stop-opacity="0.28" />
+                        <stop offset="100%" stop-color="#6B62C7" stop-opacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    ${areaD ? `<path d="${areaD}" fill="url(#sparkGrad)" />` : ''}
+                    ${lineD ? `<path d="${lineD}" fill="none" stroke="#6B62C7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+                    ${pts.map(p => `
+                      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="transparent" class="cursor-pointer"
+                        onmouseenter="document.getElementById('spark-tooltip').textContent='Tgl ${p.day}: ${p.count}/${daily.length} selesai (${Math.round(p.ratio*100)}%)'"
+                        onmouseleave="document.getElementById('spark-tooltip').textContent='Arahkan kursor ke titik grafik'" />
+                      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.4" fill="#6B62C7" class="pointer-events-none" />
+                    `).join('')}
+                  </svg>
+                </div>
+              </div>
+
+              <!-- Overall Ring -->
+              <div class="shrink-0 flex items-center gap-4 lg:pl-4 lg:border-l border-slate-200/70">
+                <div class="relative w-20 h-20">
+                  <svg viewBox="0 0 80 80" class="w-full h-full -rotate-90">
+                    <circle cx="40" cy="40" r="32" fill="none" stroke="#E8ECF5" stroke-width="7.5" />
+                    <circle cx="40" cy="40" r="32" fill="none" stroke="#6B62C7" stroke-width="7.5" stroke-linecap="round"
+                      stroke-dasharray="${2 * Math.PI * 32}"
+                      stroke-dashoffset="${2 * Math.PI * 32 * (1 - overallPct / 100)}"
+                      style="transition: stroke-dashoffset 600ms var(--ease-out-expo);" />
+                  </svg>
+                  <div class="absolute inset-0 flex items-center justify-center text-base font-extrabold text-slate-900 tabular">${overallPct}%</div>
+                </div>
+                <div class="text-xs text-slate-600">
+                  <div class="font-bold text-slate-800 uppercase tracking-wider">Overall</div>
+                  <div class="tabular mt-0.5">${totalDoneMonth} / ${daily.length * dim} ceklis</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Tabel DAILY HABITS (Matriks Kalender 28-31 Hari) -->
+          <section class="elevated-card rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base font-extrabold tracking-tight text-slate-900">DAILY HABITS</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Klik nama kebiasaan untuk membuka Detail &amp; Catatan 3 Lapis</p>
+              </div>
+              <button onclick="openModal(null, false)"
+                class="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+                <span>+</span><span>Kebiasaan</span>
+              </button>
+            </div>
+
+            <div class="matrix-scroll overflow-x-auto pb-2">
+              <div class="min-w-[980px]">
+                <!-- Week Banners & Day Headers -->
+                <div class="grid items-end gap-x-2 pb-2 border-b border-slate-200/80" style="grid-template-columns: 240px 1fr 110px;">
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-500 pb-1">Kebiasaan</div>
+                  <div>
+                    <div class="grid gap-1 mb-1.5" style="grid-template-columns: repeat(${dim}, minmax(20px, 1fr));">
+                      ${weekStats.map(ws => {
+                        const span = Math.min(7, dim - ws.wk * 7);
+                        return `<div style="grid-column: span ${span}; background: ${ws.theme.color};"
+                          class="text-white text-[10px] font-bold text-center py-1 rounded-md tracking-wide shadow-xs">
+                          ${span >= 4 ? ws.theme.label : ws.theme.short}
+                        </div>`;
+                      }).join('')}
+                    </div>
+                    <div class="grid gap-1 text-center" style="grid-template-columns: repeat(${dim}, minmax(20px, 1fr));">
+                      ${Array.from({ length: dim }, (_, idx) => {
+                        const d = new Date(state.year, state.month, idx + 1);
+                        const isT = fmtDate(d) === todayStr;
+                        return `<div class="rounded py-0.5 ${isT ? 'bg-sky-50 text-sky-700 font-bold' : 'text-slate-500'}">
+                          <div class="text-[9px] font-bold">${DAYS_SHORT_ID[d.getDay()]}</div>
+                          <div class="text-[10px] tabular">${idx + 1}</div>
+                        </div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-500 text-right pb-1">Progress</div>
+                </div>
+
+                <!-- Habit Rows -->
+                <div class="divide-y divide-slate-100">
+                  ${daily.map(h => {
+                    const streak = calcStreak(h);
+                    const todaySched = h.weekdayNotes[today.getDay()] || '';
+                    let rowDone = 0;
+                    const cellsHtml = Array.from({ length: dim }, (_, idx) => {
+                      const dNum = idx + 1;
+                      const dStr = fmtDate(new Date(state.year, state.month, dNum));
+                      const done = !!h.checks[dStr];
+                      if (done) rowDone++;
+                      const wkTheme = WEEK_THEMES[Math.floor(idx / 7)];
+                      const isJustChecked = state.lastCheckedCell === `${h.id}:${dStr}`;
+                      return `
+                        <button onclick="toggleCheck(${h.id}, '${dStr}')"
+                          title="${h.title} — ${dNum} ${MONTHS_ID[state.month]}"
+                          style="${done ? `background:${wkTheme.color};border-color:${wkTheme.color};` : ''}"
+                          class="w-full aspect-square max-w-[20px] mx-auto rounded-[5px] border flex items-center justify-center text-[10px] font-bold transition-all duration-150 hover:scale-110 active:scale-90 ${
+                            done ? 'text-white shadow-xs' : 'bg-slate-50/90 border-slate-200 hover:border-slate-400 text-transparent'
+                          } ${isJustChecked ? 'animate-check-pop animate-ripple' : ''}">
+                          ✓
+                        </button>`;
+                    }).join('');
+                    const pct = Math.round((rowDone / dim) * 100);
+
+                    return `
+                      <div class="grid items-center gap-x-2 py-2.5 hover:bg-slate-50/70 rounded-xl px-1 transition-colors" style="grid-template-columns: 240px 1fr 110px;">
+                        <div class="flex items-center justify-between gap-2 pr-2 min-w-0">
+                          <div onclick="openDetail(${h.id})" class="cursor-pointer min-w-0 flex-1 group">
+                            <div class="flex items-center gap-1.5">
+                              <span class="text-sm font-bold text-slate-800 group-hover:text-sky-700 truncate transition-colors">${h.title}</span>
+                              ${streak > 0 ? `<span class="text-[11px] font-bold text-amber-600 tabular shrink-0">🔥${streak}</span>` : ''}
+                            </div>
+                            ${todaySched
+                              ? `<div class="text-[11px] text-sky-700 font-medium truncate">${todaySched}</div>`
+                              : (h.permanentNote ? `<div class="text-[11px] text-slate-500 truncate">📝 Ada catatan permanen</div>` : '')}
+                          </div>
+                          <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="openModal(${h.id}, false)" title="Edit" class="w-6 h-6 rounded-md hover:bg-slate-200/70 text-slate-500 text-xs transition">✎</button>
+                            <button onclick="deleteItem(${h.id})" title="Hapus" class="w-6 h-6 rounded-md hover:bg-rose-100 text-rose-600 text-xs transition">✕</button>
+                          </div>
+                        </div>
+
+                        <div class="grid gap-1 items-center" style="grid-template-columns: repeat(${dim}, minmax(20px, 1fr));">
+                          ${cellsHtml}
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2">
+                          <div class="w-14 h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div class="h-full rounded-full bg-indigo-500 transition-all duration-500" style="width:${pct}%"></div>
+                          </div>
+                          <span class="text-xs font-bold text-slate-600 tabular w-10 text-right">${rowDone}/${dim}</span>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. WEEKLY PROGRESS & TUGAS MINGGUAN -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Weekly Progress Rings -->
+            <section class="elevated-card rounded-2xl p-5 sm:p-6 lg:col-span-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-extrabold tracking-tight text-slate-900">WEEKLY PROGRESS</h2>
+                <span id="week-ring-info" class="text-xs font-semibold text-slate-500 tabular">Arahkan kursor ke ring</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-${totalWeeks} gap-4">
+                ${weekStats.map(ws => {
+                  const r = 26, c = 2 * Math.PI * r;
+                  return `
+                    <div onmouseenter="document.getElementById('week-ring-info').textContent='${ws.theme.label}: ${ws.done}/${ws.possible} selesai'"
+                      onmouseleave="document.getElementById('week-ring-info').textContent='Arahkan kursor ke ring'"
+                      class="flex flex-col items-center p-2.5 rounded-2xl hover:bg-slate-50 transition cursor-default">
+                      <div class="relative w-16 h-16">
+                        <svg viewBox="0 0 64 64" class="w-full h-full -rotate-90">
+                          <circle cx="32" cy="32" r="${r}" fill="none" stroke="#E8ECF5" stroke-width="6" />
+                          <circle cx="32" cy="32" r="${r}" fill="none" stroke="${ws.theme.color}" stroke-width="6" stroke-linecap="round"
+                            stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - ws.pct / 100)}"
+                            style="transition: stroke-dashoffset 600ms var(--ease-out-expo);" />
+                        </svg>
+                        <div class="absolute inset-0 flex items-center justify-center text-xs font-extrabold text-slate-800 tabular">${ws.pct}%</div>
+                      </div>
+                      <span class="mt-2 text-xs font-bold text-slate-600">${ws.theme.short}</span>
+                    </div>`;
+                }).join('')}
+              </div>
+            </section>
+
+            <!-- Tugas Mingguan -->
+            <section class="elevated-card rounded-2xl p-5 sm:p-6 lg:col-span-6">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h2 class="text-base font-extrabold tracking-tight text-slate-900">TUGAS MINGGUAN</h2>
+                  <p class="text-xs text-slate-500 mt-0.5 tabular">Selesai ${doneTasksCount} dari ${tasks.length} tugas</p>
+                </div>
+                <button onclick="openModal(null, true)"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+                  <span>+</span><span>Tugas</span>
+                </button>
+              </div>
+              <div class="space-y-2">
+                ${tasks.map(t => `
+                  <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/70 hover:bg-white transition">
+                    <button onclick="toggleTask(${t.id})" class="flex items-center gap-3 flex-1 text-left">
+                      <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs font-bold transition-all ${
+                        t.taskDone ? 'bg-emerald-600 border-emerald-600 text-white animate-check-pop' : 'bg-white border-slate-300 text-transparent'
+                      }">✓</span>
+                      <span class="text-sm font-medium strike-text ${t.taskDone ? 'is-done' : 'text-slate-800'}">${t.title}</span>
+                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="openModal(${t.id}, true)" class="w-7 h-7 rounded-lg hover:bg-slate-200/70 text-slate-500 text-xs transition">✎</button>
+                      <button onclick="deleteItem(${t.id})" class="w-7 h-7 rounded-lg hover:bg-rose-100 text-rose-600 text-xs transition">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDetailView() {
+      const h = state.habits.find(x => x.id === state.detailId);
+      if (!h) return '';
+      const dim = daysInMonth(state.year, state.month);
+      let monthDone = 0;
+      for (let d = 1; d <= dim; d++) {
+        if (h.checks[fmtDate(new Date(state.year, state.month, d))]) monthDone++;
+      }
+      const monthPct = Math.round((monthDone / dim) * 100);
+      const streak = calcStreak(h);
+
+      return `
+        <div class="max-w-3xl mx-auto space-y-5 page-enter">
+          <!-- Detail Header -->
+          <section class="elevated-card rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <button onclick="backHome()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition active:scale-95">
+                  ← Kembali
+                </button>
+                <div>
+                  <h1 class="text-xl font-extrabold text-slate-900">${h.title}</h1>
+                  <div class="flex items-center gap-2 mt-1 tabular">
+                    <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">🔥 ${streak} hari streak</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">📊 ${monthPct}% bulan ini (${monthDone}/${dim})</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="openModal(${h.id}, ${h.isWeeklyTask})" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Edit Nama</button>
+                <button onclick="deleteItem(${h.id})" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">Hapus</button>
+              </div>
+            </div>
+          </section>
+
+          <div id="detail-notes-container" class="space-y-5">
+            ${renderDetailNotesInner(h)}
+          </div>
+
+          <!-- Sticky Save Bar -->
+          <section class="elevated-card rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span id="detail-saved-badge" class="hidden text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+              ✓ Perubahan catatan tersimpan
+            </span>
+            <button onclick="saveAllDetailNotes()"
+              class="sm:ml-auto w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm active:scale-[0.98] transition">
+              ✓ Simpan Semua Catatan
+            </button>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderDetailNotesSection() {
+      const h = state.habits.find(x => x.id === state.detailId);
+      const container = document.getElementById('detail-notes-container');
+      if (h && container) {
+        container.innerHTML = renderDetailNotesInner(h);
+      }
+    }
+
+    function renderDetailNotesInner(h) {
+      const wkNote = h.weekdayNotes[state.selectedDow] || '';
+      const dtNote = h.dateNotes[state.selectedDateStr] || '';
+      return `
+        <!-- 1. Catatan Permanen -->
+        <section class="elevated-card rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <h2 class="text-base font-bold text-slate-900">1. Catatan Permanen</h2>
+            <button onclick="clearPermanentNote()"
+              class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+              Hapus Catatan Permanen
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 mb-3">Muncul setiap hari dan hanya terhapus jika Anda menekan tombol hapus di atas.</p>
+          <textarea id="note-perm" rows="2" placeholder="cth: Pemanasan 5 menit sebelum mulai"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-500 text-sm text-slate-800 transition">${h.permanentNote || ''}</textarea>
+        </section>
+
+        <!-- 2. Jadwal Harian Berulang (Senin - Minggu) -->
+        <section class="elevated-card rounded-2xl p-5 sm:p-6">
+          <h2 class="text-base font-bold text-slate-900 mb-1">2. Jadwal Harian Berulang (Senin - Minggu)</h2>
+          <p class="text-xs text-slate-500 mb-3.5">Jadwal hari ${DOW_FULL[state.selectedDow]} akan otomatis berulang di minggu berikutnya.</p>
+
+          <div class="flex flex-wrap gap-1.5 mb-3.5">
+            ${DOW_ORDER.map(d => {
+              const sel = state.selectedDow === d;
+              const has = !!(h.weekdayNotes[d] && h.weekdayNotes[d].trim());
+              return `<button onclick="selectDetailDow(${d})"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
+                  sel
+                    ? 'bg-sky-600 text-white shadow-sm scale-[1.03]'
+                    : (has ? 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')
+                }">
+                ${DOW_LABELS[d]}${has && !sel ? ' •' : ''}
+              </button>`;
+            }).join('')}
+          </div>
+
+          <div class="soft-swap">
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Jadwal Hari ${DOW_FULL[state.selectedDow]}</label>
+            <textarea id="note-wk" rows="2" placeholder="cth: Upper body (Bench press, Pull up)"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/25 focus:border-sky-500 text-sm text-slate-800 transition">${wkNote}</textarea>
+          </div>
+        </section>
+
+        <!-- 3. Catatan Khusus Tanggal -->
+        <section class="elevated-card rounded-2xl p-5 sm:p-6">
+          <h2 class="text-base font-bold text-slate-900 mb-1">3. Catatan Khusus Tanggal</h2>
+          <p class="text-xs text-slate-500 mb-3">Hanya berlaku untuk tanggal yang dipilih saja.</p>
+
+          <div class="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-1 mb-3">
+            <button onclick="shiftDetailDate(-1)" class="w-8 h-8 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 font-bold transition">&lt;</button>
+            <span class="px-3 text-xs font-bold text-slate-800 tabular">${state.selectedDateStr}</span>
+            <button onclick="shiftDetailDate(1)" class="w-8 h-8 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 font-bold transition">&gt;</button>
+          </div>
+
+          <div class="soft-swap">
+            <textarea id="note-dt" rows="2" placeholder="cth: Hari ini tambah beban 5kg"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 text-sm text-slate-800 transition">${dtNote}</textarea>
+          </div>
+        </section>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>

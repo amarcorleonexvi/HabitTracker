@@ -1,28 +1,55 @@
-# HabitBox - Android Habit Tracker
+# Habit Tracker (Android & Windows Desktop)
 
-Aplikasi Habit Tracker native Android (Kotlin + Jetpack Compose + Room + Jetpack Glance) yang menggabungkan tampilan **HabitBox Dark Mode** (kartu warna-warni dengan Heatmap, Bar Chart, Line Chart, serta halaman detail) dan **Home Screen Widgets**.
+Aplikasi **Habit Tracker** yang simpel, bersih, dan ramah perhatian (*healthy attention design*) dengan tampilan tabel checklist pastel seperti template spreadsheet, tersedia untuk **Android (Kotlin + Jetpack Compose + Room + Glance)** dan **Windows Desktop (`HabitBox.exe`)**.
 
 ## Fitur Utama
-1. **Tampilan Kartu Utama (Cards Mode)**:
-   - **Heatmap Card**: Kotak kontribusi multi-minggu (seperti *Morning Exercise*, *Meditation*, *Guitar Practice*) dengan tombol check-in cepat.
-   - **Bar Progress Card**: Grafik batang 14 hari untuk target numerik harian (seperti *Reading 0/20 pages*).
-   - **Line Chart Card**: Grafik garis untuk progres harian (seperti *Drink Water 0 glasses*).
-2. **Tampilan Dashboard Ringkas (Dashboard Mode)**:
-   - Kartu **Completed today** dengan daftar habit selesai dan streak api (`🔥`).
-   - Grid 2 kolom kartu ringkas dengan tombol `+` cepat.
-   - Grafik batang bertumpuk **Streak** 7 hari terakhir.
-3. **Halaman Detail Habit**:
-   - Toggle **Week | Month**.
-   - Interaktif: ketuk kotak heatmap untuk mengubah status hari sebelumnya.
-   - 4 Kartu Statistik: **Current Streak**, **Time Since Started**, **Completions**, dan **Missed Days**.
-   - Tombol **Adjust** untuk mengubah nama, warna, ikon, tipe grafik, target, atau menghapus habit.
-4. **Android Home Screen Widgets (Jetpack Glance)**:
-   - **Quick Habit Cards**: Menampilkan 2 habit teratas dengan tombol check-in langsung dari Home Screen.
-   - **Completed Today**: Menampilkan ringkasan habit yang sudah selesai hari ini.
 
-## Cara Membuka & Menjalankan
-1. Buka **Android Studio** (versi terbaru, disarankan Ladybug / Meerkat atau lebih baru).
-2. Pilih **Open** dan arahkan ke folder `C:\Projects\HabitTracker`.
-3. Tunggu proses **Gradle Sync** selesai (Android Studio akan mengunduh Gradle & dependencies secara otomatis).
-4. Pilih emulator Android atau hubungkan HP Android (minSdk 26 / Android 8.0+), lalu klik **Run (▶)**.
-5. Untuk menambahkan widget ke Home Screen Android: tekan lama di layar utama emulator/HP -> **Widgets** -> cari **HabitBox**.
+1. **Kalender Asli & Tabel Kebiasaan Harian (`Daily Habits`)**
+   - Jumlah tanggal otomatis mengikuti kalender bulan & tahun yang dipilih (**28, 29, 30, atau 31 hari**), lengkap dengan inisial hari (`S, S, R, K, J, S, M`).
+   - Terbagi ke dalam **Week 1 – Week 4/5** dengan warna pastel berbeda dan progress bar per kebiasaan.
+   - Grafik **Daily Progress** dan lingkaran persentase **Overall Progress** serta **Weekly Progress**.
+
+2. **Tugas Mingguan (`Weekly Tasks`)**
+   - Checklist tugas mingguan yang ringkas dan terpisah dari kebiasaan harian.
+
+3. **CRUD Simpel & Mudah Dipahami**
+   - Tambah kebiasaan/tugas hanya dengan mengisi nama.
+   - Edit (`✎`) dan Hapus (`✕`) langsung dari baris daftar dengan dialog konfirmasi.
+
+4. **Sistem Catatan 3 Lapis (Klik Nama Kebiasaan)**
+   - **Catatan Permanen**: Selalu muncul setiap hari dan hanya berubah/terhapus jika dihapus langsung oleh user.
+   - **Jadwal Harian Berulang (`Senin` – `Minggu`)**: Jadwal rutin per hari (misal *Senin: Upper body*, *Selasa: Lower body*) yang otomatis berulang di minggu berikutnya.
+   - **Catatan Khusus Tanggal**: Catatan yang hanya berlaku pada tanggal tersebut.
+
+5. **Sistem Motivasi Sehat (Tanpa *Infinite Scroll*)**
+   - **XP & Level**: Setiap check-in memberi `+10 XP` dan sesekali bonus kejutan (`+5` / `+15 XP`).
+   - **Streak & Streak Freeze (`❄ Freeze`)**: Menjaga *streak* harian sekaligus memberi perlindungan saat berhalangan.
+   - **Titik Berhenti Alami**: Menampilkan status selesai ketika seluruh target hari ini terpenuhi.
+
+## Struktur File Penting
+
+- **Windows Desktop (`.exe`)**:
+  - `HabitBox.exe` — Aplikasi desktop siap pakai (langsung double-click).
+  - `desktop/HabitBox.cs` — Source code C# WinForms.
+- **Android (`Kotlin + Jetpack Compose`)**:
+  - `app/src/main/java/com/habitbox/app/ui/screens/HabitHomeScreen.kt` — Layar utama kalender & daftar tugas.
+  - `app/src/main/java/com/habitbox/app/ui/screens/HabitDetailScreen.kt` — Detail kebiasaan & 3 jenis catatan.
+  - `app/src/main/java/com/habitbox/app/data/HabitNotesStore.kt` — Penyimpanan catatan permanen, jadwal mingguan, dan harian.
+  - `app/src/main/java/com/habitbox/app/data/GamificationStore.kt` — Sistem XP, bonus, dan *Streak Freeze*.
+  - `.github/workflows/build-apk.yml` — Workflow GitHub Actions untuk build `app-debug.apk`.
+
+## Cara Menjalankan
+
+### Windows Desktop
+Langsung jalankan **`HabitBox.exe`** di folder root proyek (`C:\Projects\HabitTracker\HabitBox.exe`).
+
+### Android (`.apk` via GitHub Actions)
+1. Push perubahan ke repository GitHub:
+   ```powershell
+   git add .
+   git commit -m "Update habit tracker"
+   git push
+   ```
+2. Buka tab **Actions** di GitHub -> tunggu workflow **Build Android APK** selesai -> download **`HabitBox-debug-apk`** di bagian **Artifacts**.
+
+Untuk panduan penggunaan lebih lengkap, lihat [PANDUAN.md](PANDUAN.md).
